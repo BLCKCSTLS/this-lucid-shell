@@ -1,0 +1,38 @@
+name: Build This Lucid Shell
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 3
+
+      - name: Sign and package
+        run: |
+          AU="build/ThisLucidShell_artefacts/Release/AU/This Lucid Shell.component"
+          codesign --force --deep --sign - "$AU"
+          mkdir out
+          ditto -c -k --keepParent "$AU" out/ThisLucidShell-AU.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThisLucidShell-plugin
+          path: out/ThisLucidShell-AU.zip
+
+      - name: Check with Apple's Audio Unit validator
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/ThisLucidShell_artefacts/Release/AU/This Lucid Shell.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 5
+          auval -v aumu Tlsh Pers
